@@ -3,7 +3,7 @@ import json
 import re
 
 USER_FIELDS = (
-    "id, firebase_uid, email, name, nim, prodi, angkatan, phone, photo_url, "
+    "id, firebase_uid, email, name, nim, prodi, angkatan, phone, alamat, photo_url, "
     "role, is_active, last_login_at, created_at, updated_at"
 )
 
@@ -29,9 +29,8 @@ def clean_notification(row: dict) -> dict:
 
 
 def validate_profile(body: dict, admin: bool = False) -> tuple[dict, dict]:
-    """Validasi field profil. Mengembalikan (data_bersih, errors).
-    Hanya field yang DIKIRIM yang ikut diubah (partial update)."""
-    allowed = ["name", "nim", "prodi", "angkatan", "phone"]
+    """Validasi field profil. Mengembalikan (data_bersih, errors)."""
+    allowed = ["name", "nim", "prodi", "angkatan", "phone", "alamat"]
     if admin:
         allowed += ["role", "is_active"]
 
@@ -50,6 +49,8 @@ def validate_profile(body: dict, admin: bool = False) -> tuple[dict, dict]:
         errors["nim"] = "NIM 5-20 karakter, hanya huruf/angka"
     if data.get("phone") is not None and not PHONE_RE.match(str(data["phone"])):
         errors["phone"] = "Nomor HP tidak valid"
+    if data.get("alamat") is not None and len(str(data["alamat"])) > 255:
+        errors["alamat"] = "Alamat maksimal 255 karakter"
     if data.get("angkatan") is not None:
         try:
             data["angkatan"] = int(data["angkatan"])
@@ -65,7 +66,5 @@ def validate_profile(body: dict, admin: bool = False) -> tuple[dict, dict]:
 
 
 def build_update(table: str, data: dict, where: str) -> str:
-    """Buat SQL 'UPDATE table SET a=%s, b=%s WHERE ...' dari dict.
-    Nama kolom berasal dari daftar 'allowed' (bukan input user) → aman."""
     sets = ", ".join(f"{col} = %s" for col in data)
     return f"UPDATE {table} SET {sets} WHERE {where}"

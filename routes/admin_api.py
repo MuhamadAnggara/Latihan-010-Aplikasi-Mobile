@@ -1,22 +1,6 @@
-"""API untuk WEB ADMIN (juga bisa dicoba dari Postman).
-
-Semua endpoint di sini wajib header:  X-API-Key: <ADMIN_API_KEY dari .env>
-
-| Method | Endpoint                    | Fungsi                                      |
-|--------|-----------------------------|---------------------------------------------|
-| GET    | /api/stats                  | ringkasan jumlah data                       |
-| GET    | /api/users                  | daftar user (?search=&prodi=&role=&angkatan=)|
-| GET    | /api/users/<id>             | detail user + device + statistik            |
-| PUT    | /api/users/<id>             | ubah data user (termasuk role & is_active)  |
-| DELETE | /api/users/<id>             | hapus user                                  |
-| GET    | /api/prodi                  | daftar prodi yang ada (untuk dropdown)      |
-| GET    | /api/devices                | daftar device + pemiliknya                  |
-| DELETE | /api/devices/<id>           | hapus device                                |
-| GET    | /api/notifications          | riwayat notifikasi + jumlah sudah dibaca    |
-| GET    | /api/notifications/<id>     | detail + daftar penerima & status baca      |
-| POST   | /api/notifications          | KIRIM notifikasi (FCM) + simpan ke database |
-"""
+"""API untuk WEB ADMIN (juga bisa dicoba dari Postman)."""
 import json
+import uuid
 
 from flask import Blueprint, request
 from pymysql.err import IntegrityError
@@ -33,12 +17,9 @@ bp = Blueprint("admin_api", __name__, url_prefix="/api")
 @bp.before_request
 @require_api_key
 def _check_api_key():
-    """Dijalankan sebelum SETIAP endpoint di blueprint ini.
-    Jika API key salah, respons 401 langsung dikembalikan."""
     return None
 
 
-# ----------------------------------------------------------------- STATS
 @bp.get("/stats")
 def stats():
     row = query_one(
@@ -51,18 +32,13 @@ def stats():
     return ok(row)
 
 
-# ----------------------------------------------------------------- USERS
 @bp.get("/users")
 def list_users():
-    """Contoh query parameter:
-    /api/users?search=budi
-    /api/users?prodi=Teknik%20Informatika&angkatan=2023&role=mahasiswa
-    """
     where, params = ["1=1"], []
     search = request.args.get("search", "").strip()
     if search:
-        where.append("(u.name LIKE %s OR u.email LIKE %s OR u.nim LIKE %s)")
-        params += [f"%{search}%"] * 3
+        where.append("(u.name LIKE %s OR u.email LIKE %s OR u.nim LIKE %s OR u.alamat LIKE %s)")
+        params += [f"%{search}%"] * 4
     for field in ("prodi", "role", "angkatan"):
         value = request.args.get(field, "").strip()
         if value:
@@ -77,6 +53,44 @@ def list_users():
         params,
     )
     return ok([clean_user(r) for r in rows], total=len(rows))
+
+
+@bp.post("/users")
+def create_user():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error("Body harus JSON object", 400)
+    email = str(body.get("email", "")).strip()
+    if not email or "@" not in email:
+        return error("Email wajib diisi dengan format valid", 422, {"email": "Email tidak valid"})
+    data, errors = validate_profile(body, admin=True)
+    if not data.get("name"):
+        errors["name"] = "Nama wajib diisi"
+    if errors:
+        return error("Data tidak valid", 422, errors)
+
+    firebase_uid = str(body.get("firebase_uid") or f"manual-{uuid.uuid4().hex[:12]}").strip()
+    try:
+        new_id = execute(
+            "INSERT INTO users (firebase_uid, email, name, nim, prodi, angkatan, phone, alamat, role, is_active) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                firebase_uid,
+                email,
+                data.get("name"),
+                data.get("nim"),
+                data.get("prodi"),
+                data.get("angkatan"),
+                data.get("phone"),
+                data.get("alamat"),
+                data.get("role") or "mahasiswa",
+                data.get("is_active", 1),
+            ),
+        )
+    except IntegrityError:
+        return error("NIM atau UID sudah terdaftar", 409, {"nim": "NIM sudah dipakai user lain"})
+    user = clean_user(query_one(f"SELECT {USER_FIELDS} FROM users WHERE id = %s", (new_id,)))
+    return ok(user, "User baru berhasil ditambahkan", 201)
 
 
 @bp.get("/users/<int:user_id>")
@@ -133,7 +147,6 @@ def list_prodi():
     return ok(rows)
 
 
-# --------------------------------------------------------------- DEVICES
 @bp.get("/devices")
 def list_devices():
     rows = query_all(
@@ -152,7 +165,6 @@ def delete_device(device_id):
     return ok(None, "Device dihapus")
 
 
-# --------------------------------------------------------- NOTIFICATIONS
 @bp.get("/notifications")
 def list_notifications():
     limit = min(request.args.get("limit", 50, type=int), 200)
@@ -163,7 +175,7 @@ def list_notifications():
         (limit,),
     )
     for r in rows:
-        r.pop("fcm_response", None)  # terlalu panjang untuk daftar
+        r.pop("fcm_response", None)
     return ok([clean_notification(r) for r in rows])
 
 
@@ -187,22 +199,10 @@ def get_notification(notification_id):
 
 @bp.post("/notifications")
 def send_notification():
-    """Body JSON:
-    {
-      "target_type": "user" | "all" | "topic",
-      "user_id": 1,            ← wajib jika target_type = "user"
-      "topic": "kelas",        ← wajib jika target_type = "topic"
-      "title": "Judul",
-      "body": "Isi pesan",
-      "image": "https://...",  ← opsional
-      "data": {"kategori": "pengumuman"}   ← opsional
-    }
-    """
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return error("Body harus JSON object", 400)
 
-    # 1. VALIDASI
     target_type = body.get("target_type")
     title = str(body.get("title", "")).strip()
     text = str(body.get("body", "")).strip()
@@ -225,19 +225,15 @@ def send_notification():
     if errors:
         return error("Data tidak valid", 422, errors)
 
-    # 2. TENTUKAN PENERIMA (untuk kotak masuk di database)
     if target_type == "user":
         user = query_one("SELECT id, email FROM users WHERE id = %s", (body["user_id"],))
         if user is None:
             return error("User tujuan tidak ditemukan", 404)
         recipients, target = [user["id"]], user["email"]
     else:
-        # "all" dan "topic": semua user aktif dianggap penerima,
-        # karena aplikasi otomatis subscribe ke topic "kelas".
         recipients = [r["id"] for r in query_all("SELECT id FROM users WHERE is_active = 1")]
         target = body["topic"].strip() if target_type == "topic" else None
 
-    # 3. SIMPAN NOTIFIKASI + PENERIMA
     notif_id = execute(
         "INSERT INTO notifications (target_type, target, title, body, image_url, data) "
         "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -249,8 +245,6 @@ def send_notification():
             (notif_id, uid),
         )
 
-    # 4. KIRIM KE FCM
-    # notification_id ikut dikirim agar aplikasi bisa menandai "sudah dibaca"
     payload_data = {**data, "notification_id": notif_id}
     results, sent, failed = [], 0, 0
     try:
@@ -278,11 +272,10 @@ def send_notification():
                         execute("DELETE FROM devices WHERE id = %s", (dev["id"],))
                         result["note"] = "Token tidak berlaku → device dihapus otomatis"
                 results.append(result)
-    except Exception as e:  # service account hilang, internet mati, dst.
+    except Exception as e:
         results.append({"error": str(e)})
         failed += 1
 
-    # 5. SIMPAN HASIL PENGIRIMAN
     execute(
         "UPDATE notifications SET sent_count = %s, failed_count = %s, fcm_response = %s WHERE id = %s",
         (sent, failed, json.dumps(results, ensure_ascii=False), notif_id),
