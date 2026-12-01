@@ -1,97 +1,89 @@
-# Notification API + Web Admin (Python Flask + MySQL)
+# 🔔 Notifikasi Cihuyy — Backend REST API, Web Admin & Pengujian Postman
 
-Backend untuk **Materi 8 (API Fundamental)** dan **Materi 9 (Flutter + API)**.
-Satu aplikasi Flask yang melayani dua client:
+Proyek praktikum **Aplikasi Mobile (Pertemuan 10)** yang membangun layanan backend REST API menggunakan **Python Flask** dan **MySQL (`kampus_notif`)**, dilengkapi dengan panel **Web Admin "Notifikasi Cihuyy"**, pengujian REST API menggunakan **Postman**, serta pengiriman push notification **Firebase Cloud Messaging (FCM)** ke perangkat Android.
 
-```
- Web Admin (browser) ──fetch + X-API-Key──────────┐
-                                                  ▼
-                                         Flask  /api/...  ──► MySQL (kampus_notif)
-                                                  ▲       └─► FCM ──► HP
- Aplikasi Flutter ──http + Bearer Firebase ID token┘
-```
+---
 
-## Struktur
+## 👤 Identitas Mahasiswa
 
-```
-notification_api/
-├── app.py              ← titik masuk: daftar blueprint, error handler JSON
-├── config.py           ← membaca .env
-├── db.py               ← koneksi MySQL (PyMySQL) + query_all / query_one / execute
-├── auth.py             ← @require_api_key (web admin) & @require_firebase_user (Flutter)
-├── fcm.py              ← kirim ke FCM HTTP v1 (service account)
-├── responses.py        ← format JSON seragam {success, message, data}
-├── routes/
-│   ├── admin_api.py    ← /api/users, /api/devices, /api/notifications, /api/stats
-│   ├── mobile_api.py   ← /api/me/...  (profil, device, kotak masuk)
-│   └── web.py          ← halaman HTML web admin
-├── templates/          ← send, users, devices, history (data diambil via fetch)
-├── static/api.js       ← fungsi api() untuk memanggil API dari browser
-├── schema.sql          ← struktur database
-├── seed.sql            ← data contoh (opsional)
-├── Dockerfile, docker-compose.yml  ← alternatif menjalankan dengan Docker
-└── API_Postman_Collection.json
-```
+| Keterangan | Detail |
+| :--- | :--- |
+| **Nama Lengkap** | Muhamad Anggara Nurzati Arief Wijak Hidayah |
+| **NIM** | `1124160219` |
+| **Kelas** | `TI24PSE1` |
+| **Program Studi** | Teknik Informatika (Angkatan 2024) |
+| **Alamat** | Tangerang, Banten |
+| **Email** | `anggaratzy001@gmail.com` |
+| **Mata Kuliah** | Aplikasi Mobile — Pertemuan 10 |
 
-## Menjalankan
+---
 
-1. **MySQL**: buka Laragon → *Start All*. Import `schema.sql`, lalu `seed.sql` (opsional),
-   lewat HeidiSQL/phpMyAdmin, atau:
+## ✨ Pengembangan & Fitur yang Dikerjakan
+
+1. **Pengujian REST API & Export Collection Postman (`Latihan-10-API-Fundamental.postman_collection.json`):**
+   * Mencakup 8 skenario lengkap (Langkah `2.1` hingga `2.5c`): `GET` daftar data, `GET` satu data (Path Parameter), `GET` 404 Not Found, `GET` filter (Query Parameter), `POST`, `PUT`, `PATCH`, dan `DELETE`.
+   * Seluruh request sudah diuji dan dilengkapi **Saved Response Example (`200 OK` / `201 Created` / `404 Not Found`)** langsung di dalam file JSON export.
+2. **Penambahan Kolom `alamat`, Data Pribadi & Fitur Tambah User Baru:**
+   * Memperbarui `schema.sql` dan `seed.sql` dengan kolom `alamat` serta menambahkan data pribadi mahasiswa (`Muhamad Anggara`, NIM `1124160219`).
+   * Menambahkan endpoint `POST /api/users` pada `routes/admin_api.py`, validasi `alamat` di `routes/helpers.py`, serta kolom **Alamat** & form **`+ Tambah User Baru`** pada halaman `Data User` (`templates/users.html`).
+3. **Kustomisasi Tampilan Web Admin ("Notifikasi Cihuyy"):**
+   * Memperbarui desain antarmuka pada `templates/base.html` dan `static/style.css` menggunakan **Google Fonts (*Poppins* & *Plus Jakarta Sans*)**, header gradien indigo modern, tampilan tabel & kartu responsif, serta footer identitas mahasiswa.
+
+---
+
+## 🗂️ Daftar Request Postman (`Latihan-10-API-Fundamental.postman_collection.json`)
+
+| No | Nama Request | Method | Endpoint | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `2.1 GET Daftar Data` | `GET` | `https://jsonplaceholder.typicode.com/posts` | `200 OK` |
+| 2 | `2.2a GET Satu Data` | `GET` | `https://jsonplaceholder.typicode.com/posts/1` | `200 OK` |
+| 3 | `2.2b GET Data Not Found` | `GET` | `https://jsonplaceholder.typicode.com/posts/999` | `404 Not Found` |
+| 4 | `2.3 GET Filter Query` | `GET` | `https://jsonplaceholder.typicode.com/posts?userId=1` | `200 OK` |
+| 5 | `2.4 POST Membuat Data` | `POST` | `https://jsonplaceholder.typicode.com/posts` | `201 Created` |
+| 6 | `2.5a PUT Update Data` | `PUT` | `https://jsonplaceholder.typicode.com/posts/1` | `200 OK` |
+| 7 | `2.5b PATCH Update Sebagian` | `PATCH` | `https://jsonplaceholder.typicode.com/posts/1` | `200 OK` |
+| 8 | `2.5c DELETE Hapus Data` | `DELETE` | `https://jsonplaceholder.typicode.com/posts/1` | `200 OK` |
+
+---
+
+## 💻 Cara Menjalankan Proyek
+
+1. **Jalankan MySQL (Laragon)** dan import `schema.sql` serta `seed.sql` ke database `kampus_notif`.
+2. **Salin konfigurasi environment:**
    ```bash
-   mysql -u root < schema.sql
-   mysql -u root < seed.sql
+   copy .env.example .env
    ```
-2. **Konfigurasi**: salin `.env.example` menjadi `.env`, lalu isi `ADMIN_API_KEY`.
-3. **Service account**: memakai `../notification_sender/service-account.json` (materi 7) secara otomatis,
-   atau taruh `service-account.json` di folder ini.
-4. **Install & jalankan**:
+   Sesuaikan koneksi MySQL dan isi `ADMIN_API_KEY`.
+3. **Aktifkan Virtual Environment & install dependensi:**
    ```bash
-   cd notification_api
    python -m venv venv
-   venv\Scripts\activate          # Windows  (Linux/macOS: source venv/bin/activate)
+   .\venv\Scripts\Activate.ps1
    pip install -r requirements.txt
+   ```
+4. **Jalankan server Flask:**
+   ```bash
    python app.py
    ```
-5. Buka http://localhost:5000, isi **API Key** di kanan atas, lalu klik **Simpan**.
+   Buka Web Admin di `http://localhost:5000`, masukkan API Key di pojok kanan atas, lalu klik **Simpan**.
 
-Saat start, terminal mencetak alamat untuk emulator (`10.0.2.2`) dan untuk HP fisik (IP WiFi laptop).
+---
 
-## Alternatif: Docker Compose (tanpa Laragon & venv)
+## 📸 Hasil Pengujian & Capture
 
-Cukup **Docker Desktop**. MySQL, API, dan web admin berjalan dalam container.
+### 1. Halaman Utama Web Admin ("Notifikasi Cihuyy")
+![Web Admin Kirim Notifikasi](screenshots/01-web-kirim-notif.png)
 
-```bash
-cd notification_api
-copy .env.example .env          # Linux/macOS: cp .env.example .env  → isi ADMIN_API_KEY
-docker compose up --build       # Ctrl+C untuk berhenti
-```
+### 2. Request & Response JSON Pengiriman Notifikasi
+![Response Pengiriman Notifikasi](screenshots/02-web-response.png)
 
-| Service | Isi | Dari laptop |
-|---|---|---|
-| `db`  | MySQL 8.4. `schema.sql` + `seed.sql` di-import **otomatis** saat pertama kali | `127.0.0.1:3307`, user `root`, password `MYSQL_ROOT_PASSWORD` (default `rahasia`) |
-| `api` | Flask `app.py` (API + web admin) | http://localhost:5000, emulator `http://10.0.2.2:5000/api` |
+### 3. Halaman Data User (Nama, NIM, Alamat & Tombol Tambah User Baru)
+![Web Admin Data User](screenshots/03-web-data-user.png)
 
-- Folder ini di-mount ke container, jadi perubahan file `.py`/`html`/`js` langsung terpakai (Flask auto-restart).
-- `service-account.json` diberikan sebagai *Docker secret* (default `../notification_sender/service-account.json`, ubah lewat `SERVICE_ACCOUNT_PATH`), jadi tidak ikut masuk image. `.env` juga tidak ikut masuk image.
-- Port 3307 dipakai agar tidak bentrok dengan MySQL Laragon. Matikan `python app.py` lokal dulu karena sama-sama memakai port 5000.
+### 4. Halaman Riwayat Notifikasi
+![Web Admin Riwayat](screenshots/04-web-riwayat.png)
 
-| Perintah | Fungsi |
-|---|---|
-| `docker compose up -d --build` | Jalankan di background |
-| `docker compose logs -f api` | Lihat log Flask |
-| `docker compose down` | Hentikan (data MySQL tetap ada) |
-| `docker compose down -v` | Hentikan + **hapus data**. Saat `up` berikutnya, `schema.sql`/`seed.sql` di-import ulang |
-| `docker compose exec db mysql -uroot -prahasia kampus_notif` | Masuk ke console MySQL |
+### 5. Notifikasi Masuk di Perangkat Android
+![Notifikasi Masuk di HP](screenshots/05-mobile-notification.png)
 
-## Endpoint
-
-| Untuk | Header | Endpoint |
-|---|---|---|
-| Umum | – | `GET /api/health` |
-| Web admin | `X-API-Key` | `GET /api/stats`, `GET/PUT/DELETE /api/users[/<id>]`, `GET /api/prodi`, `GET/DELETE /api/devices[/<id>]`, `GET/POST /api/notifications`, `GET /api/notifications/<id>` |
-| Aplikasi | `Authorization: Bearer <Firebase ID token>` | `POST /api/me/login`, `GET/PUT /api/me`, `POST/DELETE /api/me/devices`, `GET /api/me/notifications`, `PATCH /api/me/notifications/<id>/read`, `PATCH /api/me/notifications/read-all` |
-
-Rincian tiap endpoint ada di docstring `routes/admin_api.py` dan `routes/mobile_api.py`,
-dan contoh request ada di `API_Postman_Collection.json`.
-
-> ⚠️ `.env` dan `service-account.json` berisi rahasia. Keduanya sudah ada di `.gitignore`, jadi jangan dibagikan.
+---
+*Disusun untuk memenuhi Tugas Praktikum Mata Kuliah Aplikasi Mobile — Pertemuan 10.*
